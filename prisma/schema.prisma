@@ -1,0 +1,370 @@
+// Memorybook — a private digital life journal for children.
+//
+// Shape of the world:
+//   Family ── FamilyMember ── User
+//     ├── Baby ── Memory ── Media
+//     │            └── MemoryPerson ── Person
+//     ├── Baby ── Milestone
+//     ├── Baby ── Letter
+//     └── Invitation
+//
+// Nothing here is scoped to a single child on purpose: a family may add
+// more children later, and each child keeps a completely separate timeline.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── People who can sign in ────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  avatarKey    String?
+  /// The account's session epoch. Every cookie quotes the value it was issued
+  /// under; changing this refuses all of them at once, which is what makes a
+  /// password change or "sign out everywhere" mean something — without
+  /// keeping a table of live sessions.
+  sessionsFrom DateTime @default(now())
+  /// When this account was closed. The row stays: memories, letters and
+  /// photographs point at it, and "Kept by Adaeze" has to keep meaning
+  /// something long after Adaeze has stopped using the app. What a closed
+  /// account cannot do is sign in.
+  closedAt     DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships     FamilyMember[]
+  memories        Memory[]
+  drafts          MemoryDraft[]
+  letters         Letter[]
+  media           Media[]
+  sentInvitations Invitation[]   @relation("InvitedBy")
+  auditEvents     AuditEvent[]
+}
+
+// ─── The archive itself ────────────────────────────────────────────────────
+
+model Family {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members     FamilyMember[]
+  babies      Baby[]
+  people      Person[]
+  locations   Location[]
+  invitations Invitation[]
+  auditEvents AuditEvent[]
+}
+
+enum FamilyRole {
+  OWNER
+  CONTRIBUTOR
+  VIEWER
+}
+
+model FamilyMember {
+  id       String     @id @default(cuid())
+  familyId String
+  userId   String
+  role     FamilyRole @default(VIEWER)
+  joinedAt DateTime   @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, userId])
+  @@index([userId])
+}
+
+model Invitation {
+  id          String     @id @default(cuid())
+  familyId    String
+  email       String
+  role        FamilyRole @default(VIEWER)
+  tokenHash   String     @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime   @default(now())
+
+  family    Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  invitedBy User   @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@index([familyId])
+  @@index([email])
+}
+
+// ─── The child ─────────────────────────────────────────────────────────────
+
+model Baby {
+  id               String    @id @default(cuid())
+  familyId         String
+  name             String
+  birthDate        DateTime  @db.Date
+  birthTime        String?
+  birthWeightGrams Int?
+  birthHeightCm    Float?
+  birthPlace       String?
+  bio              String?
+  avatarKey        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  archivedAt       DateTime?
+
+  family     Family        @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  memories   Memory[]
+  drafts     MemoryDraft[]
+  milestones Milestone[]
+  letters    Letter[]
+  media      Media[]
+
+  @@index([familyId])
+}
+
+// ─── Memories ──────────────────────────────────────────────────────────────
+
+enum MemoryKind {
+  MOMENT
+  MILESTONE
+  VOICE
+}
+
+enum Mood {
+  HAPPY
+  EMOTIONAL
+  FUNNY
+  DIFFICULT
+  SPECIAL
+}
+
+model Memory {
+  id         String     @id @default(cuid())
+  babyId     String
+  authorId   String
+  kind       MemoryKind @default(MOMENT)
+  title      String?
+  body       String?
+  /// The day the memory happened — a calendar date, not an instant.
+  occurredOn DateTime   @db.Date
+  mood       Mood?
+  locationId String?
+  /// Names from the sticker set, chosen by whoever added the memory. Stored
+  /// as names rather than ids so the set can be swapped without a migration.
+  stickers   String[]   @default([])
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  deletedAt  DateTime?
+
+  baby      Baby           @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  author    User           @relation(fields: [authorId], references: [id])
+  location  Location?      @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  media     Media[]
+  people    MemoryPerson[]
+  milestone Milestone?
+  drafts    MemoryDraft[]
+
+  @@index([babyId, occurredOn])
+  @@index([babyId, deletedAt, occurredOn])
+  @@index([locationId])
+}
+
+enum MediaKind {
+  IMAGE
+  VIDEO
+  AUDIO
+}
+
+model Media {
+  id           String    @id @default(cuid())
+  babyId       String
+  memoryId     String?
+  letterId     String?
+  /// An unfinished memory this file is already being kept for. Set the moment
+  /// the upload lands, so a file is never loose in the world — see the note on
+  /// the sweeper in scripts/sweep-media.ts.
+  draftId      String?
+  uploadedById String
+  kind         MediaKind
+  /// Object-storage key. Binary data never lives in Postgres.
+  storageKey   String    @unique
+  thumbnailKey String?
+  mimeType     String
+  sizeBytes    Int
+  width        Int?
+  height       Int?
+  durationMs   Int?
+  /// Dominant colour of the image, used as a blur-up placeholder.
+  placeholder  String?
+  position     Int       @default(0)
+  /// Copied from the memory when this is attached. The gallery is ordered by
+  /// when things happened, not when they were uploaded, and denormalising it
+  /// keeps that ordering a single index scan rather than a join and a sort.
+  occurredOn   DateTime? @db.Date
+  createdAt    DateTime  @default(now())
+  /// Removing a photo hides it. Nothing in the app destroys the bytes; that
+  /// only ever happens when somebody empties it from what was removed.
+  deletedAt    DateTime?
+
+  baby       Baby         @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  memory     Memory?      @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  letter     Letter?      @relation(fields: [letterId], references: [id], onDelete: Cascade)
+  draft      MemoryDraft? @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  uploadedBy User         @relation(fields: [uploadedById], references: [id])
+
+  @@index([memoryId])
+  @@index([letterId])
+  @@index([draftId])
+  @@index([babyId, deletedAt])
+  @@index([babyId, kind, occurredOn(sort: Desc), id(sort: Desc)])
+}
+
+/// A memory that is still being written.
+///
+/// Photos are uploaded before the memory exists, which is what makes per-file
+/// progress and "keep writing while the video finishes" possible — but it also
+/// means a parent who closes the tab has files on the server belonging to
+/// nothing. A draft is what they belong to. It is created the moment the add
+/// screen is opened, saved as they type, and turned into a memory when they
+/// save. Nothing a parent can still see is ever swept.
+model MemoryDraft {
+  id           String     @id @default(cuid())
+  babyId       String
+  authorId     String
+  /// Set when this draft is unsaved work on a memory that already exists, so
+  /// revising one never collides with a new memory being written elsewhere.
+  memoryId     String?
+  kind         MemoryKind @default(MOMENT)
+  title        String?
+  body         String?
+  occurredOn   DateTime?  @db.Date
+  mood         Mood?
+  stickers     String[]   @default([])
+  /// Names, not ids — nobody is written into the family's cast until the
+  /// memory is actually saved.
+  people       String[]   @default([])
+  locationName String?
+  milestoneKey String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  baby   Baby    @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  author User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  memory Memory? @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  media  Media[]
+
+  @@index([babyId, authorId])
+  @@index([authorId, updatedAt])
+  @@index([memoryId])
+}
+
+// ─── Firsts ────────────────────────────────────────────────────────────────
+
+model Milestone {
+  id         String    @id @default(cuid())
+  babyId     String
+  /// Slug for one of the suggested firsts, or null for a custom milestone.
+  key        String?
+  title      String
+  achievedOn DateTime? @db.Date
+  memoryId   String?   @unique
+  position   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  baby   Baby    @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  memory Memory? @relation(fields: [memoryId], references: [id], onDelete: SetNull)
+
+  @@unique([babyId, key])
+  @@index([babyId, achievedOn])
+}
+
+// ─── Letters ───────────────────────────────────────────────────────────────
+
+model Letter {
+  id        String    @id @default(cuid())
+  babyId    String
+  authorId  String
+  title     String
+  body      String
+  writtenOn DateTime  @db.Date
+  /// When set, the body is withheld server-side until this date.
+  unlockOn  DateTime? @db.Date
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  baby   Baby    @relation(fields: [babyId], references: [id], onDelete: Cascade)
+  author User    @relation(fields: [authorId], references: [id])
+  media  Media[]
+
+  @@index([babyId, writtenOn])
+}
+
+// ─── Cast and places ───────────────────────────────────────────────────────
+
+model Person {
+  id        String   @id @default(cuid())
+  familyId  String
+  name      String
+  relation  String?
+  avatarKey String?
+  createdAt DateTime @default(now())
+
+  family   Family         @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  memories MemoryPerson[]
+
+  @@unique([familyId, name])
+  @@index([familyId])
+}
+
+model MemoryPerson {
+  memoryId String
+  personId String
+
+  memory Memory @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([memoryId, personId])
+  @@index([personId])
+}
+
+model Location {
+  id        String   @id @default(cuid())
+  familyId  String
+  name      String
+  createdAt DateTime @default(now())
+
+  family   Family   @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  memories Memory[]
+
+  @@unique([familyId, name])
+}
+
+// ─── Audit ─────────────────────────────────────────────────────────────────
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  familyId   String
+  actorId    String
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorId], references: [id])
+
+  @@index([familyId, createdAt])
+}
