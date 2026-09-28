@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local env & media
+.env
+.env.local
+.storage/
+src/generated/
+.env*.local
