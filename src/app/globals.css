@@ -1,26 +1,393 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ───────────────────────────────────────────────────────────────────────────
+   Memorybook design tokens
+
+   Paper, ink and photographs. The palette is deliberately small: one warm
+   off-white, two weights of ink, a hairline border, and five muted accents
+   that are used for meaning (a mood, a milestone) and never for decoration.
+   Nothing in a component should invent a colour, radius or type size that
+   isn't defined here.
+   ─────────────────────────────────────────────────────────────────────────── */
+
+@theme {
+  /* Surfaces and ink */
+  --color-paper: #faf9f6;
+  --color-surface: #ffffff;
+  --color-ink: #181716;
+  --color-muted: #6f6a64;
+  --color-line: #e7e2dc;
+  --color-line-strong: #d8d2ca;
+  --color-shade: #f2efe9;
+
+  /* Accents — used sparingly, for mood and state */
+  --color-peach: #dfaf8f;
+  --color-sage: #a8b5a0;
+  --color-sky: #a9bbc8;
+  --color-honey: #e8d39a;
+  --color-blush: #d8a8ae;
+
+  /* Accent washes, for a tint behind a label */
+  --color-peach-soft: #f7ebe1;
+  --color-sage-soft: #eaeee7;
+  --color-sky-soft: #e9eef2;
+  --color-honey-soft: #f8f1dd;
+  --color-blush-soft: #f5e8ea;
+
+  /* Type */
+  --font-display: var(--font-instrument-serif), Georgia, "Times New Roman", serif;
+  --font-body: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-button: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-full: 9999px;
+
+  /* Spacing beyond Tailwind's defaults, for editorial gutters */
+  --spacing-gutter: 24px;
+  --spacing-section: 96px;
+
+  /* Shadows: barely there. Paper doesn't float. */
+  --shadow-card: 0 1px 2px rgba(24, 23, 22, 0.04), 0 8px 24px -16px rgba(24, 23, 22, 0.12);
+  --shadow-lift: 0 2px 4px rgba(24, 23, 22, 0.06), 0 16px 40px -20px rgba(24, 23, 22, 0.2);
+
+  /* Motion */
+  --ease-gentle: cubic-bezier(0.22, 0.61, 0.36, 1);
+  /* A little overshoot — used on stickers and taps, never on photographs. */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* ─── Night ──────────────────────────────────────────────────────────────────
+   The same room with the lights off, not a different product.
+
+   This app is opened at three in the morning, one-handed, next to a sleeping
+   baby — a screen of warm white at that hour is the wrong thing to hand
+   somebody. So paper becomes a dark warm grey rather than black, ink becomes
+   a soft off-white rather than pure white, and the accents lose a little
+   saturation so a mood pill doesn't glow.
+
+   Photographs are never touched. They are the point, and they are lit by
+   whatever light was in the room when they were taken.
+   ───────────────────────────────────────────────────────────────────────── */
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --color-paper: #14130f;
+    --color-surface: #1c1a16;
+    --color-ink: #f3efe7;
+    --color-muted: #a29a8e;
+    --color-line: #2c2924;
+    --color-line-strong: #3b372f;
+    --color-shade: #23201b;
+
+    --color-peach: #c99a7d;
+    --color-sage: #93a08b;
+    --color-sky: #93a6b4;
+    --color-honey: #cdb887;
+    --color-blush: #c0939a;
+
+    --color-peach-soft: #2f251d;
+    --color-sage-soft: #23281f;
+    --color-sky-soft: #1f262b;
+    --color-honey-soft: #2c2619;
+    --color-blush-soft: #2c1f21;
+
+    /* Paper doesn't float, and in the dark a shadow is a darker hole rather
+       than a grey smudge. */
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -16px rgba(0, 0, 0, 0.8);
+    --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.55), 0 16px 40px -20px rgba(0, 0, 0, 0.85);
+
+    --shimmer-highlight: rgba(255, 255, 255, 0.07);
+
+    color-scheme: dark;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* ─── Base ───────────────────────────────────────────────────────────────── */
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-honey-soft);
+  }
+
+  /* One focus treatment everywhere, visible against paper and photographs. */
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  textarea {
+    resize: vertical;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ─── Editorial type ─────────────────────────────────────────────────────────
+   Display type carries the story; UI type carries the interface. The two are
+   never mixed inside one sentence.
+   ───────────────────────────────────────────────────────────────────────── */
+
+@utility display-xl {
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 7vw, 4rem);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-weight: 400;
+}
+
+@utility display-lg {
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 5.5vw, 3rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-weight: 400;
+}
+
+@utility display-md {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 4vw, 2.25rem);
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  font-weight: 400;
+}
+
+@utility display-sm {
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 3vw, 1.5rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+
+/* Long-form storytelling: a letter, a memory's body text. */
+@utility prose-memory {
+  font-family: var(--font-body);
+  font-size: clamp(1.0625rem, 1.6vw, 1.25rem);
+  line-height: 1.65;
+  color: var(--color-ink);
+  white-space: pre-wrap;
+}
+
+/* Small capitalised markers: DAY 1, SEPTEMBER, MILESTONE. */
+@utility marker {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+@utility caption {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+
+/* ─── Motion ─────────────────────────────────────────────────────────────────
+   Two registers. Text and photographs rise and fade — calm, quick, done.
+   Stickers and taps are allowed to overshoot slightly, because they are the
+   playful part of the product and a three-year-old is watching.
+
+   Everything here is switched off by prefers-reduced-motion in the base layer.
+   ───────────────────────────────────────────────────────────────────────── */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A sticker landing on the page. */
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+/* Breathing, for a sticker that is standing alone on an empty page. */
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translateY(-6px) rotate(calc(var(--tilt, 0deg) + 1.5deg));
+  }
+}
+
+/* A nudge when you point at one. */
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-7deg);
+  }
+  75% {
+    transform: rotate(7deg);
+  }
+}
+
+/* A skeleton that looks like it is waiting rather than broken. */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@utility animate-rise {
+  animation: rise 0.45s var(--ease-gentle) both;
+}
+
+@utility animate-fade {
+  animation: fade 0.3s var(--ease-gentle) both;
+}
+
+@utility animate-pop {
+  animation: pop 0.42s var(--ease-pop) both;
+}
+
+@utility animate-float {
+  animation: float 4.5s ease-in-out infinite;
+}
+
+@utility hover-wiggle {
+  transition: transform 0.2s var(--ease-gentle);
+  &:hover {
+    animation: wiggle 0.45s var(--ease-gentle);
+  }
+}
+
+/**
+ * Staggers a group of children in. The delay is set per item by an inline
+ * --i so the markup stays declarative and the CSS stays one rule.
+ */
+@utility stagger-in {
+  animation: rise 0.5s var(--ease-gentle) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* A moving highlight across a loading placeholder. */
+@utility shimmer {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0) 0,
+      var(--shimmer-highlight, rgba(255, 255, 255, 0.45)) 50%,
+      rgba(255, 255, 255, 0) 100%
+    );
+    animation: shimmer 1.6s infinite;
+  }
+}
+
+/* Taps should feel like something gave way under the finger. */
+@utility press {
+  transition:
+    transform 0.16s var(--ease-gentle),
+    background-color 0.2s var(--ease-gentle),
+    border-color 0.2s var(--ease-gentle);
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+/* ─── Which navigation belongs here ──────────────────────────────────────────
+   A narrow browser window on a laptop is not a phone.
+
+   The bottom tab bar exists because a thumb reaches the bottom of a handheld
+   screen and not the top. On a desktop there is no thumb, the bar collides
+   with the browser's own link tooltip in that same corner, and a fixed tab bar
+   reads as an app pretending to be one. So the question these two ask is not
+   "how wide is the window" but "what is pointing at it".
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* Only where a finger is the pointer. */
+@utility only-touch {
+  @media not all and (pointer: coarse) {
+    display: none;
+  }
+}
+
+/* Only where a cursor is. */
+@utility only-cursor {
+  @media (pointer: coarse) {
+    display: none;
+  }
+}
+
+/* Hides scrollbars on horizontal rails without losing the ability to scroll. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
